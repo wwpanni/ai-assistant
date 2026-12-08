@@ -1,0 +1,43 @@
+services:
+  server:
+    image: ${DOCKERHUB_NAMESPACE:?请配置DockerHub用户名或组织}/ai-assistant:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "5080:5080"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+      RUNNER_URL: http://runner:5081
+      DATA_DIR: /data
+    volumes:
+      - assistant_data:/data
+    networks: [public, execution]
+    depends_on: [runner]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 100
+  runner:
+    image: ${DOCKERHUB_NAMESPACE:?请配置DockerHub用户名或组织}/ai-assistant-runner:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+    volumes:
+      - assistant_workspace:/workspace
+    networks: [execution]
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 100
+networks:
+  public: {}
+  execution:
+    internal: true
+volumes:
+  assistant_data: {}
+  assistant_workspace: {}

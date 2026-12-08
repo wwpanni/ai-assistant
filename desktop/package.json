@@ -1,0 +1,30 @@
+{
+  "name": "ai-assistant-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "AI助手 Windows 桌面客户端",
+  "author": "AI助手 contributors",
+  "main": "main.cjs",
+  "packageManager": "pnpm@11.28.5",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis portable --x64 --publish never",
+    "build:portable": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "40.10.6",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "cn.nasassistant.desktop",
+    "productName": "AI助手",
+    "artifactName": "AI助手-${version}-${arch}-setup.${ext}",
+    "portable": { "artifactName": "AI助手-${version}-${arch}-portable.${ext}" },
+    "directories": { "output": "dist" },
+    "files": ["main.cjs", "package.json"],
+    "extraResources": [{ "from": "../web", "to": "web", "filter": ["index.html", "styles.css", "app.js"] }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true }
+  }
+}

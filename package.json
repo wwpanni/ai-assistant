@@ -1,0 +1,12 @@
+{
+  "name": "ai-assistant",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "AI助手：通用中文助手与共享会话服务",
+  "scripts": {
+    "start": "node server/main.mjs",
+    "test": "node --test tests/*.test.mjs web/app.test.cjs"
+  },
+  "engines": {"node": ">=22"}
+}

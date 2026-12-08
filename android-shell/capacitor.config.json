@@ -1,0 +1,12 @@
+{
+  "appId": "cn.nasassistant.app",
+  "appName": "AI助手",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

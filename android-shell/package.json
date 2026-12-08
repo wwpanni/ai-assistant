@@ -1,0 +1,21 @@
+{
+  "name": "ai-assistant-android",
+  "version": "0.2.0",
+  "private": true,
+  "description": "AI助手 Capacitor Android 原生客户端",
+  "packageManager": "pnpm@11.28.5",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "copy:web": "node scripts/copy-web.cjs",
+    "sync:android": "node scripts/sync-android.cjs",
+    "open:android": "cap open android",
+    "build:debug": "node scripts/sync-android.cjs && node scripts/build-debug.cjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "7.6.11",
+    "@capacitor/android": "7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11"
+  }
+}
