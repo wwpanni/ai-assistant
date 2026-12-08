@@ -13,23 +13,117 @@
 
 当前是单用户服务，同一时间运行一个任务。模型选择是全局设置；任务进行中不能切换。模型列表不保证图片或工具调用兼容性。
 
-## 部署服务端
+## Docker Compose 安装（推荐）
 
-需要 Docker 和 Docker Compose，可部署到电脑、服务器或 NAS。默认端口 5080。
+镜像：[服务端](https://hub.docker.com/r/junjie11/ai-assistant) · [工具执行器](https://hub.docker.com/r/junjie11/ai-assistant-runner)。支持 amd64 / arm64。需要 Docker 和 Docker Compose，无需本地编译。
 
-1. 下载或克隆项目，在根目录把 `.env.example` 复制成 `.env`。
-2. 设置 `ADMIN_PASSWORD` 为首次登录的管理密码（8–128 字符），设置 `RUNNER_TOKEN` 为至少 24 字符的随机字符串。后者仅供两个容器内部通信，客户端不需要填写。
-3. 在项目根目录执行：
+### 1. 创建配置
+
+新建 `ai-assistant` 部署文件夹，在里面创建 `compose.yaml`，粘贴以下内容。也可以下载 [compose.images.yaml](compose.images.yaml)，保存为 `compose.yaml`。
+
+```yaml
+services:
+  server:
+    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "5080:5080"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+      RUNNER_URL: http://runner:5081
+      DATA_DIR: /data
+    volumes:
+      - assistant_data:/data
+    networks: [public, execution]
+    depends_on: [runner]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 100
+  runner:
+    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant-runner:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+    volumes:
+      - assistant_workspace:/workspace
+    networks: [execution]
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 100
+networks:
+  public: {}
+  execution:
+    internal: true
+volumes:
+  assistant_data: {}
+  assistant_workspace: {}
+```
+
+在同一文件夹创建 `.env` 文件，填写自己的密码和内部随机密钥，不要直接使用示例文字，也不要保存成 `.env.txt`：
+
+```dotenv
+ADMIN_PASSWORD='替换为你自己的管理密码'
+RUNNER_TOKEN='替换为至少24位的随机字母数字串'
+IMAGE_TAG=latest
+```
+
+管理密码为 8–128 字符，只在首次启动初始化。`RUNNER_TOKEN` 是两个容器内部通信的密钥，不是用户登录凭据，配置一次即可。
+
+生成内部密钥：Windows PowerShell 执行 `[guid]::NewGuid().ToString('N')`；Linux 执行 `openssl rand -hex 32`。使用 Docker 管理界面时，把 YAML 粘贴到 Compose 项目编辑器，并在项目环境变量设置中填写上述变量。
+
+### 2. 启动
+
+在部署文件夹打开终端，执行：
+
+```sh
+docker compose pull
+docker compose up -d
+docker compose ps
+```
+
+### 3. 登录使用
+
+打开 `http://服务器IP:5080`；部署在当前电脑时可打开 `http://localhost:5080`，输入管理密码登录。
+
+在设置中填写模型 API 地址（通常以 `/v1` 结尾）和 API Key，点击“获取模型列表”，选择模型并保存。不要填写完整 `/chat/completions` 路径。图片理解需选择视觉模型。
+
+Windows 和安卓客户端填写同一个服务器地址和管理密码。手机连接另一台设备时请使用服务器局域网 IP 或 HTTPS 域名，不要填写 `localhost`。公网访问应配置 HTTPS。
+
+### 更新和日志
+
+```sh
+# 更新镜像和容器
+docker compose pull
+docker compose up -d
+
+# 查看日志
+docker compose logs --tail=100 server runner
+
+# 停止服务，保留数据卷
+docker compose down
+```
+
+`assistant_data` 保存聊天、图片、模型配置和密码哈希，`assistant_workspace` 保存工具文件。备份应包含两个卷。不要执行 `docker compose down -v`，否则会删除数据。
+
+更新或从源码部署切换到镜像时，先备份，保留原来的 `.env`、部署目录和 Compose 项目名，避免使用新的空数据卷。如果保留配置文件名 `compose.images.yaml`，上述命令均需使用 `docker compose -f compose.images.yaml ...`。
+
+### 从源码构建（开发者）
+
+克隆仓库，把 `.env.example` 复制为 `.env`，设置密码和内部密钥，使用仓库原有的 `compose.yaml` 执行：
 
 ```sh
 docker compose up -d --build
 ```
 
-4. 打开 `http://服务器IP:5080`，填写服务地址和管理密码登录。网页、Windows 与安卓使用同一个管理密码，无需管理客户端访问令牌。
-5. 填模型 API 地址（通常以 `/v1` 结尾）和 API Key，点击“获取模型列表”或手动输入，选择后保存。不要把完整 `/chat/completions` 路径当作 API 地址。
-6. 在聊天顶部选择模型，开始对话。识别图片需使用视觉模型。
-
-更换模型服务商时请同时填写对应的密钥。密钥留空会保留当前密钥。聊天数据和模型密钥保存于服务端数据卷；图片会发送给配置的模型服务。
+更换模型服务商时请同时填写对应的密钥。密钥留空会保留当前密钥。图片会发送给配置的模型服务。
 
 ## 密码管理
 

@@ -1,6 +1,6 @@
 services:
   server:
-    image: ${DOCKERHUB_NAMESPACE:?请配置DockerHub用户名或组织}/ai-assistant:${IMAGE_TAG:-latest}
+    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "5080:5080"
@@ -19,7 +19,7 @@ services:
     cpus: 1
     pids_limit: 100
   runner:
-    image: ${DOCKERHUB_NAMESPACE:?请配置DockerHub用户名或组织}/ai-assistant-runner:${IMAGE_TAG:-latest}
+    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant-runner:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
