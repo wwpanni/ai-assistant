@@ -57,6 +57,9 @@ test('登录校验密码，签发有期限会话，不接受密码、查询参�
   for(const supplied of [undefined,password,'invented-session-token',process.env.APP_TOKEN]) {
     assert.equal((await request(f.base,'/api/auth/me',{token:supplied})).status,401);
     assert.equal((await request(f.base,'/api/sessions',{token:supplied})).status,401);
+    for (const [route,method] of [['/api/settings','GET'],['/api/settings','PUT'],['/api/models','POST'],['/api/model','POST'],['/api/sessions','POST'],['/api/sessions/private/messages','POST'],['/api/runs/private','GET']]) {
+      assert.equal((await request(f.base,route,{method,token:supplied})).status,401,`${method} ${route} must require login`);
+    }
   }
   assert.equal((await request(f.base,'/api/auth/me?token='+token)).status,401);
   assert.equal((await request(f.base,'/api/auth/me',{headers:{Authorization:token}})).status,401);

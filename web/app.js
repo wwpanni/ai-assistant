@@ -2,6 +2,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   // 新版只保留登录会话，旧配置只迁移服务地址。
+  const nativeClient = location.protocol === "file:" || globalThis.Capacitor?.isNativePlatform?.() === true;
   const storageKey = "ai-assistant.connection.v2";
   let saved = {};
   let storageAvailable = true;
@@ -12,8 +13,8 @@
     localStorage.removeItem?.("ai-assistant.connection.v1"); localStorage.removeItem?.("xiaozhan.connection.v1");
   } catch { storageAvailable = false; }
   const state = {
-    baseUrl: typeof saved.baseUrl === "string" ? saved.baseUrl : (location.protocol === "file:" ? "" : location.origin),
-    token: typeof saved.token === "string" ? saved.token : "",
+    baseUrl: nativeClient ? (typeof saved.baseUrl === "string" ? saved.baseUrl : "") : location.origin,
+    token: typeof saved.token === "string" && (nativeClient || saved.baseUrl === location.origin) ? saved.token : "",
     connected: false, connecting: false, authBusy: false, sessions: [], sessionId: null, run: null,
     generation: 0, connectionGeneration: 0, timer: null, sending: false, approving: false, cancelling: false,
     currentModel: null, draftModels: [], switchingModel: false, modelRevision: 0, settingsDirty: false, savingModel: false,
@@ -25,7 +26,11 @@
   const statusLabels = { queued: "任务排队中", pending: "准备开始", running: "AI助手正在处理", awaiting_approval: "等待你的确认", waiting_approval: "等待你的确认", completed: "任务已完成", complete: "任务已完成", succeeded: "任务已完成", success: "任务已完成", failed: "任务失败", error: "任务失败", cancelled: "任务已停止", canceled: "任务已停止", interrupted: "任务已中断，可发送新消息继续" };
   const isActive = () => Boolean(state.run && !terminal.has(state.run.status));
   function notify(message = "") { $("notice").textContent = message; $("notice").hidden = !message; }
-  function feedback(message, error = false) { $("settings-feedback").textContent = message; $("settings-feedback").classList.toggle("error", error); }
+  function feedback(message, error = false) { const target = state.connected ? $("settings-feedback") : $("login-feedback"); target.textContent = message; target.classList.toggle("error", error); }
+  function showAuthenticated(value) {
+    $("login-page").hidden = value; $("app-shell").hidden = !value;
+    if (!value) { $("settings-dialog").close(); menu(false); }
+  }
   function errorText(error) { return error instanceof Error ? error.message : String(error); }
   async function api(path, options = {}, publicRequest = false) {
     if (!state.baseUrl) throw new Error("请先填写AI助手服务地址。");
@@ -42,7 +47,7 @@
       try { data = text ? JSON.parse(text) : {}; } catch { throw new Error(`服务返回了无法识别的响应（HTTP ${response.status}）。请检查服务地址。`); }
       if (!response.ok) {
         if (response.status === 401 && !publicRequest && path !== "/api/auth/password" && requestBase === state.baseUrl && requestToken === state.token) {
-          forgetSession(); feedback("登录已失效，请重新输入管理密码。", true); settings();
+          forgetSession(); feedback("登录已失效，请重新输入管理密码。", true);
         }
         throw new Error(typeof data.error === "string" ? data.error : `请求失败（HTTP ${response.status}）`);
       }
@@ -141,7 +146,7 @@
     updateControls();
   }
   function menu(open) { $("sidebar").classList.toggle("open", open); $("scrim").hidden = !open; $("menu-toggle").setAttribute("aria-expanded", String(open)); }
-  function settings() { menu(false); if (!$("settings-dialog").open) $("settings-dialog").showModal(); }
+  function settings() { if (!state.connected) return; menu(false); if (!$("settings-dialog").open) $("settings-dialog").showModal(); }
   function clearPolling() { clearTimeout(state.timer); state.timer = null; state.generation++; }
   function nearBottom() { const el = $("conversation"); return el.scrollHeight - el.scrollTop - el.clientHeight < 140; }
   function scrollBottom() { $("conversation").scrollTop = $("conversation").scrollHeight; }
@@ -341,13 +346,14 @@
     state.sessions = []; renderSessions(); renderMessages([]); renderRun(null); $("conversation-title").textContent = "新的开始";
     $("model-label").textContent = "正在连接…"; feedback("正在检查服务…");
     try {
-      await api("/api/health", {}, true);
+      await api("/api/auth/me");
+      if (generation !== state.connectionGeneration) return;
       const [model] = await Promise.all([api("/api/settings"), loadSessions()]);
       if (generation !== state.connectionGeneration) return;
-      applyModel(model); connected(true); notify(); feedback(storageAvailable ? "连接成功。可以开始与AI助手对话。" : "连接成功，但浏览器不允许持久保存配置；关闭后需要重新填写。");
+      applyModel(model); connected(true); showAuthenticated(true); notify(); feedback(storageAvailable ? "连接成功。可以开始与AI助手对话。" : "连接成功，但浏览器不允许持久保存配置；关闭后需要重新填写。");
     } catch (error) {
       if (generation !== state.connectionGeneration) return;
-      connected(false); $("model-label").textContent = "请检查连接设置"; feedback(errorText(error), true); notify(errorText(error));
+      connected(false); showAuthenticated(false); $("model-label").textContent = "请先登录"; feedback(errorText(error), true); notify(errorText(error));
     } finally { if (generation === state.connectionGeneration) { state.connecting = false; updateControls(); } }
   }
   function persistConnection() {
@@ -355,6 +361,7 @@
     catch { storageAvailable = false; }
   }
   function forgetSession() {
+    showAuthenticated(false);
     state.token = ""; state.connecting = false; persistConnection(); state.connectionGeneration++; state.generation++; clearPolling(); connected(false);
     state.sessions = []; state.sessionId = null; state.run = null; state.currentModel = null;
     state.drafts.clear(); state.draft = { text: "", images: [] }; state.drafts.set(draftKey(null), state.draft);
@@ -367,7 +374,7 @@
     if (state.authBusy || state.connecting || state.sending || state.loadingSession || state.switchingModel || state.savingModel) return;
     state.authBusy = true; updateControls();
     try {
-      const url = new URL($("server-url").value.trim());
+      const url = new URL(nativeClient ? $("server-url").value.trim() : location.origin);
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error("请使用不含用户名、密码、查询参数或片段的 HTTP / HTTPS 服务地址。");
       const baseUrl = url.href.replace(/\/+$/, ""); const password = $("server-password").value;
       if (!password && (baseUrl !== state.baseUrl || !state.token)) throw new Error("请输入管理密码。");
@@ -411,6 +418,15 @@
     const columns = Math.max(20, Math.floor(input.clientWidth / 14));
     input.rows = Math.min(6, Math.max(1, input.value.split("\n").reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / columns)), 0)));
     updateControls();
+  }
+  function initializeLogin() {
+    $("server-address-field").hidden = !nativeClient;
+    $("server-url").disabled = !nativeClient; $("server-url").required = nativeClient;
+    $("server-url").value = state.baseUrl;
+    $("login-description").textContent = nativeClient ? "填写服务器地址和管理密码后开始使用。" : "输入管理密码后开始使用。";
+    showAuthenticated(false);
+    if (state.token && state.baseUrl) return connect();
+    feedback(nativeClient && !state.baseUrl ? "请填写服务器地址和管理密码。" : "请输入管理密码登录。");
   }
   $("fetch-models").addEventListener("click", fetchModels);
   $("model-base-url").addEventListener("input", () => { state.settingsDirty = true; invalidateModelList(); });
@@ -499,8 +515,5 @@
   $("scrim").addEventListener("click", () => menu(false));
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") menu(false); });
   document.querySelectorAll("[data-prompt]").forEach((button) => button.addEventListener("click", () => { $("message-input").value = button.dataset.prompt; resizeComposer(); $("message-input").focus(); }));
-  $("server-url").value = state.baseUrl;
-  if (!state.baseUrl) { settings(); feedback("请填写AI助手服务的 HTTP / HTTPS 地址。本地打开时无法自动推断服务地址。"); }
-  else if (state.token) connect();
-  else { settings(); feedback("请输入管理密码登录。"); }
+  initializeLogin();
 })();

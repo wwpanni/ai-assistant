@@ -1,6 +1,7 @@
 **/node_modules
 .git
 data
+workspace
 .env
 .env.*
 **/*.log

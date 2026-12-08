@@ -6,12 +6,12 @@ const source = fs.readFileSync(require('node:path').join(__dirname, 'app.js'), '
 function setup(overrides = {}) {
   const elements = new Map();
   function element() {
-    return { value: '', children: [], classList: { toggle() {}, add() {} }, append(...items) { this.children.push(...items); }, replaceChildren() { this.children = []; }, setAttribute() {}, addEventListener() {}, querySelectorAll() { return []; }, clientWidth: 300 };
+    return { close() { this.open=false; }, showModal() { this.open=true; }, value: '', children: [], classList: { toggle() {}, add() {} }, append(...items) { this.children.push(...items); }, replaceChildren() { this.children = []; }, setAttribute() {}, addEventListener() {}, querySelectorAll() { return []; }, clientWidth: 300 };
   }
   const readers = [];
   const context = vm.createContext({ location: { protocol: 'https:', origin: 'https://test' }, URL, localStorage: { getItem() { return null; }, setItem() {} }, document: { getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); }, createElement: element, querySelectorAll() { return []; } }, FileReader: class { constructor() { readers.push(this); } readAsDataURL() {} }, setTimeout, clearTimeout, AbortController, ...overrides });
   const prefix = source.slice(0, source.indexOf('  $("fetch-models").addEventListener'));
-  vm.runInContext(prefix + '\nglobalThis.ui = { state, validImageUrl, addImages, selectDraft, renderMessages, updateControls, fetchModels, invalidateModelList, connected, applyModel, renderCurrentModel, switchModel, refreshCurrentModel, login, logout, changePassword, api }; })();', context);
+  vm.runInContext(prefix + '\nglobalThis.ui = { state, validImageUrl, addImages, selectDraft, renderMessages, updateControls, fetchModels, invalidateModelList, connected, applyModel, renderCurrentModel, switchModel, refreshCurrentModel, login, logout, changePassword, api, initializeLogin, connect }; })();', context);
   return { ...context.ui, elements, readers, get: context.document.getElementById };
 }
 test('password login stores only session, rotation replaces it, logout removes it', async () => {
@@ -27,7 +27,7 @@ test('password login stores only session, rotation replaces it, logout removes i
   assert.ok(!JSON.stringify(writes).includes('password-secret'));
   ui.get('current-password').value='password-secret'; ui.get('new-password').value='new-password'; ui.get('confirm-password').value='new-password'; await ui.changePassword();
   assert.equal(ui.state.token,'session-two'); assert.equal(ui.get('current-password').value,''); assert.ok(!JSON.stringify(writes).includes('new-password'));
-  await ui.logout(); assert.equal(ui.state.token,''); assert.equal(ui.state.connected,false); assert.equal(writes.at(-1).token,'');
+  await ui.logout(); assert.equal(ui.state.token,''); assert.equal(ui.state.connected,false); assert.equal(writes.at(-1).token,''); assert.equal(ui.get('app-shell').hidden,true); assert.equal(ui.get('login-page').hidden,false);
 });
 test('wrong current password leaves session usable and mismatched confirmation does not send', async () => {
   let calls=0; const ui=setup({fetch:async()=>{calls++;return {ok:false,status:401,text:async()=>JSON.stringify({error:'当前密码错误'})};}});
@@ -141,4 +141,28 @@ test('handles provider errors and invalid lists while retaining manual entry and
   ui.connected(false); await ui.fetchModels();
   assert.equal(ui.requests.length, 2);
   assert.equal(ui.get('fetch-models').disabled, true);
+});
+
+test('HTTP web uses current origin and hides address even with a saved external server', async () => {
+  const ui=setup({localStorage:{getItem(key){return key.endsWith('v2')?JSON.stringify({baseUrl:'https://other',token:'old'}):null;},setItem(){}}});
+  await ui.initializeLogin();
+  assert.equal(ui.state.baseUrl,'https://test'); assert.equal(ui.state.token,'');
+  assert.equal(ui.get('server-address-field').hidden,true); assert.equal(ui.get('server-url').disabled,true);
+  assert.equal(ui.get('app-shell').hidden,true); assert.equal(ui.get('login-page').hidden,false);
+});
+test('file and native Capacitor clients retain server input but normal localhost does not',async()=>{
+  for(const override of [{location:{protocol:'file:',origin:'null'}},{location:{protocol:'https:',origin:'https://localhost'},Capacitor:{isNativePlatform:()=>true}}]){
+    const ui=setup(override); await ui.initializeLogin(); assert.equal(ui.get('server-address-field').hidden,false);assert.equal(ui.get('server-url').required,true); assert.equal(ui.state.baseUrl,'');
+  }
+  const web=setup({location:{protocol:'http:',origin:'http://localhost:5080'}});await web.initializeLogin();assert.equal(web.get('server-address-field').hidden,true);assert.equal(web.state.baseUrl,'http://localhost:5080');
+});
+test('restored session stays gated until me verifies; expiry returns to login',async()=>{
+  let verify;const requests=[];
+  const ui=setup({localStorage:{getItem(key){return key.endsWith('v2')?JSON.stringify({baseUrl:'https://test',token:'saved'}):null;},setItem(){}},fetch:async(url)=>{
+    requests.push(url);if(url.endsWith('/auth/me'))return new Promise(resolve=>verify=resolve);
+    return {ok:true,text:async()=>JSON.stringify(url.endsWith('/sessions')?[]:{model:'test'})};
+  }});
+  const pending=ui.initializeLogin();assert.equal(ui.get('app-shell').hidden,true);assert.equal(requests.length,1);assert.match(requests[0],/auth\/me$/);
+  verify({ok:true,text:async()=>JSON.stringify({authenticated:true})});await pending;assert.equal(ui.get('app-shell').hidden,false);assert.equal(ui.get('login-page').hidden,true);
+  const bad=setup({fetch:async()=>({ok:false,status:401,text:async()=>JSON.stringify({error:'expired'})})});bad.state.token='expired';await bad.connect();assert.equal(bad.state.token,'');assert.equal(bad.get('app-shell').hidden,true);assert.equal(bad.get('login-page').hidden,false);
 });
