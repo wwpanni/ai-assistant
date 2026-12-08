@@ -11,7 +11,7 @@ services:
       RUNNER_URL: http://runner:5081
       DATA_DIR: /data
     volumes:
-      - assistant_data:/data
+      - ./data:/data
     networks: [public, execution]
     depends_on: [runner]
     security_opt: ["no-new-privileges:true"]
@@ -25,7 +25,7 @@ services:
     environment:
       RUNNER_TOKEN: "b1e041f66ff9b104e24cca165d3fcedc850c5e9de7645c13e59db7a8a418e0cf"
     volumes:
-      - assistant_workspace:/workspace
+      - ./workspace:/workspace
     networks: [execution]
     read_only: true
     tmpfs:
@@ -39,6 +39,3 @@ networks:
   public: {}
   execution:
     internal: true
-volumes:
-  assistant_data: {}
-  assistant_workspace: {}

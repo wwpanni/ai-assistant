@@ -35,7 +35,7 @@ services:
       RUNNER_URL: http://runner:5081
       DATA_DIR: /data
     volumes:
-      - assistant_data:/data
+      - ./data:/data
     networks: [public, execution]
     depends_on: [runner]
     security_opt: ["no-new-privileges:true"]
@@ -49,7 +49,7 @@ services:
     environment:
       RUNNER_TOKEN: "b1e041f66ff9b104e24cca165d3fcedc850c5e9de7645c13e59db7a8a418e0cf"
     volumes:
-      - assistant_workspace:/workspace
+      - ./workspace:/workspace
     networks: [execution]
     read_only: true
     tmpfs:
@@ -63,9 +63,6 @@ networks:
   public: {}
   execution:
     internal: true
-volumes:
-  assistant_data: {}
-  assistant_workspace: {}
 ```
 
 直接修改 Compose 中的 `ADMIN_PASSWORD` 为自己的管理密码（8–128 字符），无需创建 `.env`。请保留引号；密码包含 `$` 时，在 Compose 中写成 `$$`，登录时仍输入单个 `$`。不要将填写了真实管理密码的配置提交到公开仓库。
@@ -102,13 +99,13 @@ docker compose up -d
 # 查看日志
 docker compose logs --tail=100 server runner
 
-# 停止服务，保留数据卷
+# 停止服务，保留本地数据目录
 docker compose down
 ```
 
-`assistant_data` 保存聊天、图片、模型配置和密码哈希，`assistant_workspace` 保存工具文件。备份应包含两个卷。不要执行 `docker compose down -v`，否则会删除数据。
+`./data` 保存聊天、图片、模型配置和密码哈希，`./workspace` 保存工具文件。路径相对于 Compose 文件所在目录；Docker 管理界面以其实际保存 Compose 文件的位置为准。备份时先停止服务，再复制这两个目录；不要删除它们。
 
-更新或从源码部署切换到镜像时，先备份，保留自己的管理密码、部署目录和 Compose 项目名，避免使用新的空数据卷。如果保留配置文件名 `compose.images.yaml`，上述命令均需使用 `docker compose -f compose.images.yaml ...`。
+更新时保留自己的管理密码及 `data`、`workspace` 目录。旧版命名卷不会自动迁移到本地目录，迁移方法见下方“数据与旧版本升级”。如果保留配置文件名 `compose.images.yaml`，上述命令均需使用 `docker compose -f compose.images.yaml ...`。
 
 ### 从源码构建（开发者）
 
@@ -122,11 +119,11 @@ docker compose up -d --build
 
 ## 密码管理
 
-首次启动时，服务端使用 `ADMIN_PASSWORD` 初始化密码，将加盐 scrypt 哈希保存到数据卷，不保存明文密码。完成初始化后可以清空环境变量；已有密码时，该变量不会覆盖保存的密码。请在登录后的设置界面修改密码，修改后其他设备需要重新登录，当前设备保留登录。
+首次启动时，服务端使用 `ADMIN_PASSWORD` 初始化密码，将加盐 scrypt 哈希保存到持久化数据目录，不保存明文密码。完成初始化后可以清空环境变量；已有密码时，该变量不会覆盖保存的密码。请在登录后的设置界面修改密码，修改后其他设备需要重新登录，当前设备保留登录。
 
 登录会话最多保持 7 天。退出登录会撤销当前会话；服务重启会使所有登录会话失效，聊天记录不受影响。不要在公开网络使用明文 HTTP 传输密码。
 
-忘记密码时，需要由部署管理员先停止 server 并备份数据卷，在该卷中只移走 `auth.json`（保留会话状态与图片），设置新的 `ADMIN_PASSWORD` 后重新创建 server 容器。新密码会重新初始化；不要删除整个数据卷。普通重启或修改环境变量不能重置已有密码。
+忘记密码时，需要由部署管理员先停止 server 并备份数据目录，在 `./data` 中只移走 `auth.json`（保留会话状态与图片），设置新的 `ADMIN_PASSWORD` 后重新创建 server 容器。新密码会重新初始化；不要删除整个数据目录。普通重启或修改环境变量不能重置已有密码。
 
 旧版升级须在 `.env` 中加入 `ADMIN_PASSWORD`，并使用新版 Compose 配置。首次升级会保留历史会话并初始化密码。旧的 `APP_TOKEN` 不再使用，可以从配置删除；旧客户端需更新到密码登录版本。
 
@@ -142,9 +139,9 @@ Windows 构建产物为安装程序和免安装程序，Android 为可侧载的�
 
 ## 数据与旧版本升级
 
-Compose 卷 `assistant_data` 保存会话、模型设置、图片；`assistant_workspace` 保存执行工具的文件。备份应包含两个卷。不要运行 `docker compose down -v`，该命令会删除卷。
+镜像部署使用 Compose 文件旁的 `data/` 与 `workspace/` 目录，启动时会在不存在时创建。迁移部署位置时，连同这两个目录一起移动。备份需包含两个目录，且建议停止服务后复制以保证一致性。
 
-从旧项目升级时，先备份数据，保留自己的 `.env` 和自定义 Compose 配置。**目录改名可能改变 Compose 项目名，从而使用新的空卷。** 最稳妥的方式是将新源码覆盖原部署目录，继续使用原项目。在新目录部署时，用 `docker compose -p 原项目名 up -d --build` 指定原项目名，并核对已有卷与配置。旧版数据格式可以继续读取，不需要修改历史记录。
+旧版或源码构建配置使用命名卷 `assistant_data` 和 `assistant_workspace`。切换前先停止旧容器并备份，将原数据卷的**内容**分别复制到 `./data` 和 `./workspace`，保留文件权限，再启动新配置。仅修改 Compose 不会搬运数据；空目录启动会显示为新安装。确认聊天和工具文件完整前不要删除旧卷，也不要执行 `docker compose down -v`。继续使用源码构建配置时，仍需保留原 Compose 项目名以读取原卷。
 
 更新后网页 Ctrl+F5 刷新。客户端界面随安装包内置，网页源码更新后需重新构建客户端。
 
