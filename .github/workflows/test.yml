@@ -1,0 +1,19 @@
+name: Test server and Linux runner
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - name: Validate Compose
+        run: ADMIN_PASSWORD=ci-admin-password-for-tests-only RUNNER_TOKEN=ci-runner-token-at-least-32-characters docker compose config --quiet
+      - name: Validate image Compose
+        run: ADMIN_PASSWORD=ci-admin-password-for-tests-only RUNNER_TOKEN=ci-runner-token-at-least-32-characters DOCKERHUB_NAMESPACE=example docker compose -f compose.images.yaml config --quiet
+      - name: Build containers
+        run: ADMIN_PASSWORD=ci-admin-password-for-tests-only RUNNER_TOKEN=ci-runner-token-at-least-32-characters docker compose build

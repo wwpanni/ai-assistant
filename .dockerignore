@@ -1,0 +1,13 @@
+**/node_modules
+.git
+data
+.env
+.env.*
+**/*.log
+**/*.key
+**/*.pem
+.pnpm-store
+release
+desktop
+android-shell
+*.zip

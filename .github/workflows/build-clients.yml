@@ -1,0 +1,88 @@
+name: Build AI助手 clients
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'desktop/**'
+      - 'android-shell/**'
+      - 'web/**'
+      - '.github/workflows/build-clients.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'android-shell/**'
+      - 'web/**'
+      - '.github/workflows/build-clients.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.28.5'
+          run_install: false
+      - name: Install locked desktop dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build unsigned AI助手 Windows x64 installer and portable
+        run: pnpm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI助手-windows-x64-installer
+          path: desktop/dist/*-setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI助手-windows-x64-portable
+          path: desktop/dist/*-portable.exe
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android-shell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.28.5'
+          run_install: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android 35 SDK and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install locked Capacitor dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Android project and build installable debug APK
+        run: pnpm run build:debug
+      - name: Name AI助手 APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk 'AI助手-android-debug.apk'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI助手-android-debug
+          path: android-shell/AI助手-android-debug.apk
+          if-no-files-found: error
