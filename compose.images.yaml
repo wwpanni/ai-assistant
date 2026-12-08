@@ -1,12 +1,13 @@
 services:
   server:
-    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant:${IMAGE_TAG:-latest}
+    image: junjie11/ai-assistant:latest
     restart: unless-stopped
     ports:
       - "5080:5080"
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+      # 首次启动前填写自己的密码（8–128字符）；密码中的 $ 写成 $$。
+      ADMIN_PASSWORD: "请改成你自己的登录密码"
+      RUNNER_TOKEN: "b1e041f66ff9b104e24cca165d3fcedc850c5e9de7645c13e59db7a8a418e0cf"
       RUNNER_URL: http://runner:5081
       DATA_DIR: /data
     volumes:
@@ -19,10 +20,10 @@ services:
     cpus: 1
     pids_limit: 100
   runner:
-    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant-runner:${IMAGE_TAG:-latest}
+    image: junjie11/ai-assistant-runner:latest
     restart: unless-stopped
     environment:
-      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+      RUNNER_TOKEN: "b1e041f66ff9b104e24cca165d3fcedc850c5e9de7645c13e59db7a8a418e0cf"
     volumes:
       - assistant_workspace:/workspace
     networks: [execution]

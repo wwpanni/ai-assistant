@@ -16,16 +16,11 @@
 
 ## 拉取镜像部署
 
-下载 `compose.images.yaml` 和 `.env.example`，把后者复制为 `.env`，填写：
+下载 `compose.images.yaml`，直接修改其中的 `ADMIN_PASSWORD` 为自己的初始密码，无需 `.env`。默认镜像为 `junjie11/ai-assistant:latest` 和 `junjie11/ai-assistant-runner:latest`；使用自己的镜像时直接修改两处 `image`。
 
-```dotenv
-ADMIN_PASSWORD=你自己的首次管理密码
-RUNNER_TOKEN=至少24字符的内部随机密钥
-DOCKERHUB_NAMESPACE=你的DockerHub用户名或组织
-IMAGE_TAG=0.2.0
-```
+管理密码长度为 8–128 字符，只在首次初始化使用。之后在网页设置中修改密码，Compose 中的值不会覆盖已保存密码。密码中的 `$` 在 Compose YAML 中需写成 `$$`。不要上传填写了真实密码的配置。
 
-`ADMIN_PASSWORD` 长度 8–128 字符，只在首次初始化时使用。初始化后通过登录界面修改密码，环境变量不覆盖已有密码。`RUNNER_TOKEN` 仅供两个容器内部通信；用户只需要管理密码登录。含 `$`、`#` 或空格的密码在 Compose `.env` 中应使用单引号包裹，并遵循 Compose 的环境文件语法。
+两个容器已填写一致的随机通信密钥；公开配置中的密钥不是私密凭据。执行器仅连接内部网络，不映射宿主机端口。更换通信密钥时同步修改两处 `RUNNER_TOKEN`。
 
 执行：
 
@@ -36,7 +31,7 @@ docker compose -f compose.images.yaml up -d
 
 打开 `http://服务器IP:5080`，输入密码登录。公网访问请通过 HTTPS 反向代理或可信私有网络。私有 Docker Hub 仓库需要先执行 `docker login`。
 
-升级时修改 `IMAGE_TAG` 后重复 pull/up。两个 Compose 文件使用相同服务与卷名称；从源码构建切换到镜像部署时，保持原来的 Compose 项目名（目录名或 `-p 原项目名`），并保留数据卷。不要执行 `down -v`。
+升级时重复 pull/up；指定版本时修改两处 `image` 的标签。两个 Compose 文件使用相同服务与卷名称；从源码构建切换到镜像部署时，保持原来的 Compose 项目名（目录名或 `-p 原项目名`），并保留数据卷。不要执行 `down -v`。
 
 ## 本地构建并推送
 

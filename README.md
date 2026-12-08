@@ -24,13 +24,14 @@
 ```yaml
 services:
   server:
-    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant:${IMAGE_TAG:-latest}
+    image: junjie11/ai-assistant:latest
     restart: unless-stopped
     ports:
       - "5080:5080"
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+      # 首次启动前填写自己的密码（8–128字符）；密码中的 $ 写成 $$。
+      ADMIN_PASSWORD: "请改成你自己的登录密码"
+      RUNNER_TOKEN: "b1e041f66ff9b104e24cca165d3fcedc850c5e9de7645c13e59db7a8a418e0cf"
       RUNNER_URL: http://runner:5081
       DATA_DIR: /data
     volumes:
@@ -43,10 +44,10 @@ services:
     cpus: 1
     pids_limit: 100
   runner:
-    image: ${DOCKERHUB_NAMESPACE:-junjie11}/ai-assistant-runner:${IMAGE_TAG:-latest}
+    image: junjie11/ai-assistant-runner:latest
     restart: unless-stopped
     environment:
-      RUNNER_TOKEN: ${RUNNER_TOKEN:?请配置至少24字符的内部RUNNER_TOKEN}
+      RUNNER_TOKEN: "b1e041f66ff9b104e24cca165d3fcedc850c5e9de7645c13e59db7a8a418e0cf"
     volumes:
       - assistant_workspace:/workspace
     networks: [execution]
@@ -67,17 +68,11 @@ volumes:
   assistant_workspace: {}
 ```
 
-在同一文件夹创建 `.env` 文件，填写自己的密码和内部随机密钥，不要直接使用示例文字，也不要保存成 `.env.txt`：
+直接修改 Compose 中的 `ADMIN_PASSWORD` 为自己的管理密码（8–128 字符），无需创建 `.env`。请保留引号；密码包含 `$` 时，在 Compose 中写成 `$$`，登录时仍输入单个 `$`。不要将填写了真实管理密码的配置提交到公开仓库。
 
-```dotenv
-ADMIN_PASSWORD='替换为你自己的管理密码'
-RUNNER_TOKEN='替换为至少24位的随机字母数字串'
-IMAGE_TAG=latest
-```
+两处 `RUNNER_TOKEN` 已填入同一个随机生成的 64 位十六进制通信密钥，用户无需填写。此示例发布到 GitHub 后密钥也会公开，因此它不是私密凭据；runner 仅连接内部网络，没有映射宿主机端口。自行更换时，两处必须保持一致。
 
-管理密码为 8–128 字符，只在首次启动初始化。`RUNNER_TOKEN` 是两个容器内部通信的密钥，不是用户登录凭据，配置一次即可。
-
-生成内部密钥：Windows PowerShell 执行 `[guid]::NewGuid().ToString('N')`；Linux 执行 `openssl rand -hex 32`。使用 Docker 管理界面时，把 YAML 粘贴到 Compose 项目编辑器，并在项目环境变量设置中填写上述变量。
+使用 Docker 管理界面时，直接粘贴上面的完整 YAML，修改管理密码后启动即可。
 
 ### 2. 启动
 
@@ -113,7 +108,7 @@ docker compose down
 
 `assistant_data` 保存聊天、图片、模型配置和密码哈希，`assistant_workspace` 保存工具文件。备份应包含两个卷。不要执行 `docker compose down -v`，否则会删除数据。
 
-更新或从源码部署切换到镜像时，先备份，保留原来的 `.env`、部署目录和 Compose 项目名，避免使用新的空数据卷。如果保留配置文件名 `compose.images.yaml`，上述命令均需使用 `docker compose -f compose.images.yaml ...`。
+更新或从源码部署切换到镜像时，先备份，保留自己的管理密码、部署目录和 Compose 项目名，避免使用新的空数据卷。如果保留配置文件名 `compose.images.yaml`，上述命令均需使用 `docker compose -f compose.images.yaml ...`。
 
 ### 从源码构建（开发者）
 
